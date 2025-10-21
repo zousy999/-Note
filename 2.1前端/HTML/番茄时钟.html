@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>番茄时钟 | Pomodoro</title>
+  <meta name="description" content="一个纯前端实现的番茄时钟（Pomodoro）——专注与休息循环计时器。" />
+  <style>
+    :root {
+      --focus: #d95550;          /* 专注红 */
+      --focus-deep: #c4433e;
+      --break: #4c9195;          /* 休息绿 */
+      --break-deep: #3c7477;
+      --bg: #222831;             /* 背景深灰蓝 */
+      --panel: #2f3640;          /* 面板色 */
+      --text: #e6e6e6;           /* 文字主色 */
+      --muted: #a0a5ab;          /* 次要文字 */
+      --btn: #3a3f47;            /* 次级按钮背景 */
+      --ring-bg: #1e232b;        /* 进度环背景 */
+      --shadow: 0 10px 40px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.2);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text);
+      background: radial-gradient(1200px 800px at 50% -20%, #2a2f37, var(--bg));
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .app {
+      width: min(880px, 96vw);
+      display: grid;
+      gap: 18px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: .5px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      font-size: 12px;
+      color: white;
+      background: linear-gradient(135deg, var(--focus), var(--focus-deep));
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: .4px;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: var(--panel);
+      padding: 6px;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      gap: 6px;
+    }
+    .pill {
+      appearance: none;
+      border: 0;
+      padding: 10px 14px;
+      border-radius: 10px;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all .2s ease;
+    }
+    .pill.active.focus { color: white; background: var(--focus); }
+    .pill.active.break { color: white; background: var(--break); }
+    .pill:not(.active):hover { color: var(--text); background: rgba(255,255,255,.05); }
+
+    .panel {
+      background: var(--panel);
+      border-radius: 18px;
+      padding: clamp(18px, 4vw, 28px);
+      box-shadow: var(--shadow);
+    }
+
+    .timer {
+      display: grid;
+      grid-template-columns: 1fr;
+      place-items: center;
+      gap: 16px;
+    }
+
+    .circle {
+      width: min(440px, 75vw);
+      aspect-ratio: 1 / 1;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      position: relative;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(255,255,255,.06), transparent 60%),
+        conic-gradient(from -90deg, var(--ring) calc(var(--progress) * 1%), var(--ring-bg) 0);
+      transition: background-color .2s linear;
+      box-shadow: inset 0 0 0 10px rgba(255,255,255,.04), 0 20px 60px rgba(0,0,0,.35);
+    }
+    .circle::before { /* 内圈遮罩，形成进度环 */
+      content: "";
+      position: absolute; inset: 16px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #2a2f37, var(--panel));
+      box-shadow: inset 0 8px 20px rgba(0,0,0,.35);
+    }
+
+    .time {
+      position: relative; /* 盖住遮罩 */
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(48px, 13vw, 96px);
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+
+    .mode-label {
+      position: relative;
+      margin-top: -8px;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: .6px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .btn {
+      appearance: none;
+      border: 0;
+      cursor: pointer;
+      padding: 12px 18px;
+      border-radius: 12px;
+      background: var(--btn);
+      color: var(--text);
+      font-weight: 700;
+      letter-spacing: .5px;
+      transition: transform .03s ease, background .15s ease, color .2s ease;
+      box-shadow: 0 6px 16px rgba(0,0,0,.25), inset 0 -2px 0 rgba(255,255,255,.06);
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn.primary.focus { background: var(--focus); }
+    .btn.primary.break { background: var(--break); }
+    .btn.ghost { background: transparent; border: 1px solid rgba(255,255,255,.08); }
+    .btn.ghost:hover { background: rgba(255,255,255,.05); }
+
+    .config {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      align-items: center;
+    }
+    @media (max-width: 700px) {
+      .config { grid-template-columns: 1fr; }
+    }
+
+    .config .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0));
+      border: 1px solid rgba(255,255,255,.06);
+      padding: 12px;
+      border-radius: 14px;
+    }
+
+    .config h4 {
+      margin: 0 0 10px 0;
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: .4px;
+      font-weight: 700;
+    }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(0,0,0,.18);
+      border-radius: 10px;
+      padding: 8px;
+    }
+    .stepper .val { font-weight: 800; min-width: 3ch; text-align: center; }
+    .stepper button {
+      appearance: none; border: 0; border-radius: 8px; cursor: pointer;
+      padding: 6px 10px; background: rgba(255,255,255,.06); color: var(--text);
+      font-weight: 900; width: 36px; height: 36px; display: grid; place-items: center;
+      transition: background .15s ease, transform .03s ease;
+    }
+    .stepper button:hover { background: rgba(255,255,255,.12); }
+    .stepper button:active { transform: translateY(1px); }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 6px;
+    }
+
+    /* 动态主题色（根据模式） */
+    .theme-focus { --ring: var(--focus); }
+    .theme-break { --ring: var(--break); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="title">番茄时钟 <span class="badge">Pomodoro</span></div>
+      <div class="mode-switch">
+        <button class="pill active focus" id="pill-focus" aria-pressed="true">专注</button>
+        <button class="pill break" id="pill-break" aria-pressed="false">休息</button>
+      </div>
+    </header>
+
+    <section class="panel timer theme-focus" id="timer-panel" aria-live="polite">
+      <div class="circle" id="circle" style="--progress: 0;">
+        <div class="time" id="time">25:00</div>
+        <div class="mode-label" id="mode-label">专注时间</div>
+      </div>
+      <div class="actions">
+        <button id="btn-toggle" class="btn primary focus" aria-label="开始或暂停计时">开始</button>
+        <button id="btn-reset" class="btn ghost" aria-label="重置计时">重置</button>
+        <button id="btn-skip" class="btn ghost" aria-label="跳过到下一阶段">跳过</button>
+      </div>
+    </section>
+
+    <section class="panel config" aria-label="计时设置">
+      <div class="card">
+        <h4>专注时长（分钟）</h4>
+        <div class="stepper" data-target="focus">
+          <button aria-label="减少">−</button>
+          <div class="val" id="val-focus">25</div>
+          <button aria-label="增加">＋</button>
+        </div>
+      </div>
+      <div class="card">
+        <h4>休息时长（分钟）</h4>
+        <div class="stepper" data-target="break">
+          <button aria-label="减少">−</button>
+          <div class="val" id="val-break">5</div>
+          <button aria-label="增加">＋</button>
+        </div>
+      </div>
+      <div class="card">
+        <h4>自动切换阶段</h4>
+        <div class="stepper" style="justify-content: center;">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+            <input id="auto-toggle" type="checkbox" checked />
+            <span>倒计时结束后自动进入下一阶段</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">提示：空格键开始/暂停，R 重置，S 跳过。</div>
+  </div>
+
+  <script>
+    // 状态
+    const state = {
+      mode: 'focus',               // 'focus' | 'break'
+      running: false,
+      focusMins: 25,
+      breakMins: 5,
+      startTs: null,               // 启动时间戳（毫秒）
+      elapsedMs: 0,                // 已消耗（暂停后累积）
+      tickId: null,
+      autoNext: true,
+    };
+
+    // DOM
+    const el = {
+      panel: document.getElementById('timer-panel'),
+      circle: document.getElementById('circle'),
+      time: document.getElementById('time'),
+      label: document.getElementById('mode-label'),
+      btnToggle: document.getElementById('btn-toggle'),
+      btnReset: document.getElementById('btn-reset'),
+      btnSkip: document.getElementById('btn-skip'),
+      pillFocus: document.getElementById('pill-focus'),
+      pillBreak: document.getElementById('pill-break'),
+      valFocus: document.getElementById('val-focus'),
+      valBreak: document.getElementById('val-break'),
+      autoToggle: document.getElementById('auto-toggle'),
+    };
+
+    // 存储读写
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem('pomodoro:prefs');
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (Number.isFinite(data.focusMins)) state.focusMins = Math.max(1, Math.min(180, data.focusMins));
+        if (Number.isFinite(data.breakMins)) state.breakMins = Math.max(1, Math.min(60, data.breakMins));
+        if (typeof data.autoNext === 'boolean') state.autoNext = data.autoNext;
+      } catch (_) {}
+    }
+    function savePrefs() {
+      localStorage.setItem('pomodoro:prefs', JSON.stringify({
+        focusMins: state.focusMins,
+        breakMins: state.breakMins,
+        autoNext: state.autoNext,
+      }));
+    }
+
+    // 工具
+    function fmt(ms) {
+      const total = Math.max(0, Math.round(ms / 1000));
+      const m = Math.floor(total / 60);
+      const s = total % 60;
+      return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+    function durMsFor(mode) {
+      return (mode === 'focus' ? state.focusMins : state.breakMins) * 60 * 1000;
+    }
+
+    // 声音（Web Audio 生成短促提示音）
+    function beep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = 880; // A5
+        o.connect(g);
+        g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.001, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+        o.start();
+        o.stop(ctx.currentTime + 0.36);
+      } catch (_) {}
+    }
+
+    // UI 刷新
+    function applyTheme() {
+      const isFocus = state.mode === 'focus';
+      el.panel.classList.toggle('theme-focus', isFocus);
+      el.panel.classList.toggle('theme-break', !isFocus);
+      el.btnToggle.classList.toggle('focus', isFocus);
+      el.btnToggle.classList.toggle('break', !isFocus);
+      el.pillFocus.classList.toggle('active', isFocus);
+      el.pillBreak.classList.toggle('active', !isFocus);
+      el.pillFocus.setAttribute('aria-pressed', String(isFocus));
+      el.pillBreak.setAttribute('aria-pressed', String(!isFocus));
+      el.label.textContent = isFocus ? '专注时间' : '休息时间';
+    }
+
+    function updateTimeUI() {
+      const dur = durMsFor(state.mode);
+      const now = Date.now();
+      const elapsed = state.running ? (now - state.startTs + state.elapsedMs) : state.elapsedMs;
+      const remain = Math.max(0, dur - elapsed);
+      const progress = Math.min(1, elapsed / dur);
+      el.circle.style.setProperty('--progress', (progress * 100).toFixed(2));
+      el.time.textContent = fmt(remain);
+      document.title = `${fmt(remain)} - 番茄时钟`;
+      if (remain <= 0) {
+        // 完成阶段
+        pause();
+        beep();
+        if (state.autoNext) {
+          setTimeout(nextMode, 400);
+        }
+      }
+    }
+
+    function start() {
+      if (state.running) return;
+      state.running = true;
+      state.startTs = Date.now();
+      el.btnToggle.textContent = '暂停';
+      tick();
+      state.tickId = setInterval(tick, 250);
+    }
+
+    function pause() {
+      if (!state.running) return;
+      state.running = false;
+      clearInterval(state.tickId);
+      state.tickId = null;
+      // 累积 elapsed
+      state.elapsedMs += Date.now() - state.startTs;
+      el.btnToggle.textContent = '开始';
+      updateTimeUI();
+    }
+
+    function resetCurrent() {
+      state.running = false;
+      clearInterval(state.tickId);
+      state.tickId = null;
+      state.elapsedMs = 0;
+      el.btnToggle.textContent = '开始';
+      updateTimeUI();
+    }
+
+    function nextMode() {
+      // 切换模式并重置
+      state.mode = (state.mode === 'focus') ? 'break' : 'focus';
+      state.elapsedMs = 0;
+      state.startTs = null;
+      applyTheme();
+      updateTimeUI();
+      if (state.autoNext) start();
+    }
+
+    function tick() { updateTimeUI(); }
+
+    function changeMode(mode) {
+      if (state.mode === mode) return;
+      state.mode = mode;
+      resetCurrent();
+      applyTheme();
+    }
+
+    function setMinutes(target, mins) {
+      const clamped = Math.max(1, Math.min(180, Math.round(mins)));
+      if (target === 'focus') {
+        state.focusMins = clamped;
+        el.valFocus.textContent = clamped;
+        if (state.mode === 'focus') resetCurrent();
+      } else {
+        state.breakMins = Math.max(1, Math.min(60, clamped));
+        el.valBreak.textContent = state.breakMins;
+        if (state.mode === 'break') resetCurrent();
+      }
+      savePrefs();
+    }
+
+    // 事件绑定
+    el.btnToggle.addEventListener('click', () => {
+      state.running ? pause() : start();
+    });
+    el.btnReset.addEventListener('click', resetCurrent);
+    el.btnSkip.addEventListener('click', () => { beep(); nextMode(); });
+
+    el.pillFocus.addEventListener('click', () => changeMode('focus'));
+    el.pillBreak.addEventListener('click', () => changeMode('break'));
+
+    document.querySelectorAll('.stepper').forEach(step => {
+      const target = step.getAttribute('data-target');
+      const [minus, , plus] = step.children;
+      minus.addEventListener('click', () => {
+        const val = target === 'focus' ? state.focusMins : state.breakMins;
+        setMinutes(target, val - 1);
+      });
+      plus.addEventListener('click', () => {
+        const val = target === 'focus' ? state.focusMins : state.breakMins;
+        setMinutes(target, val + 1);
+      });
+    });
+
+    el.autoToggle.addEventListener('change', (e) => {
+      state.autoNext = !!e.target.checked;
+      savePrefs();
+    });
+
+    // 键盘快捷键
+    window.addEventListener('keydown', (ev) => {
+      if (ev.target && (['INPUT','TEXTAREA'].includes(ev.target.tagName))) return;
+      if (ev.code === 'Space') { ev.preventDefault(); state.running ? pause() : start(); }
+      if (ev.key === 'r' || ev.key === 'R') resetCurrent();
+      if (ev.key === 's' || ev.key === 'S') { beep(); nextMode(); }
+    });
+
+    // 初始化
+    function init() {
+      loadPrefs();
+      el.valFocus.textContent = state.focusMins;
+      el.valBreak.textContent = state.breakMins;
+      el.autoToggle.checked = state.autoNext;
+      applyTheme();
+      resetCurrent();
+    }
+
+    init();
+  </script>
+</body>
+</html>
